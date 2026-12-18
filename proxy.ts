@@ -1,11 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { LOCK_COOKIE, lockKey, lockPage, lockPassword } from "./lib/site-lock";
+import { LOCK_COOKIE, dailyPassword, lockKey, lockPage, lockSecret } from "./lib/site-lock";
 
-// Pre-launch lock (lib/site-lock.ts): without the cookie, every page is the password screen.
+// Pre-launch lock (lib/site-lock.ts): without today's cookie, every page is the password screen.
 export async function proxy(request: NextRequest) {
-  const password = lockPassword();
-  if (!password) return NextResponse.next();
-  if (request.cookies.get(LOCK_COOKIE)?.value === (await lockKey(password))) return NextResponse.next();
+  const secret = lockSecret();
+  if (!secret) return NextResponse.next();
+  if (request.cookies.get(LOCK_COOKIE)?.value === (await lockKey(await dailyPassword(secret)))) {
+    return NextResponse.next();
+  }
 
   const url = request.nextUrl;
   const wrong = url.searchParams.get("lock") === "wrong";

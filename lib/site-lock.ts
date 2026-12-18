@@ -1,17 +1,41 @@
-// Pre-launch lock. While SITE_LOCK_PASSWORD is set (a Vercel env variable), every page answers with a password
-// screen until the visitor enters it once (proxy.ts, app/api/site-unlock). Delete the variable and redeploy to open
-// the site. The check runs on the server before Vercel's cache, so no page content reaches a visitor without it.
-// ponytail: no rate limit on guesses; a short password can be brute forced. Add a Vercel Firewall rate limit on
-// /api/site-unlock if the lock has to hold against more than casual visitors.
+// Pre-launch lock. While SITE_LOCK_SECRET is set (a Vercel env variable), every page answers with a password
+// screen until the visitor enters the day's password (proxy.ts, app/api/site-unlock). Delete the variable and
+// redeploy to open the site. The check runs on the server before Vercel's cache, so no page content reaches a
+// visitor without it.
+// The password changes at midnight Israel time: it is derived from the secret and the Israel date, so yesterday's
+// password and yesterday's cookie stop working on their own, with no redeploy. WordPress (mu-plugin
+// nadlanistim-site-lock-mail.php, same secret in wp-config as NADLANISTIM_SITE_LOCK_SECRET) mails the new one
+// each night. Both sides must keep dailyPassword() identical; lib/site-lock.test.mjs pins a known value.
+// ponytail: no rate limit on guesses (8 chars from 31 = ~2^39, one day to guess). Add a Vercel Firewall rate limit
+// on /api/site-unlock if the lock has to hold against more than casual visitors.
 
 export const LOCK_COOKIE = "nad_site_lock";
-export const LOCK_MAX_AGE = 60 * 60 * 24 * 30;
+export const LOCK_MAX_AGE = 60 * 60 * 24;
 
-export const lockPassword = () => process.env.SITE_LOCK_PASSWORD?.trim() ?? "";
+export const lockSecret = () => process.env.SITE_LOCK_SECRET?.trim() ?? "";
 
-/** What the cookie holds: a hash of the password, so the password itself never sits in the browser. */
+const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"; // no i, l, o, 0, 1: nothing to misread in an email
+
+/** Today's date in Israel as YYYY-MM-DD. */
+export const israelDate = (at = new Date()) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(at);
+
+/** The password for one Israel date, like "k7m2-x9pq". Must match nadlanistim_site_lock_password() in PHP. */
+export async function dailyPassword(secret: string, date = israelDate()): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, [
+    "sign",
+  ]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(`nadlanistim-site-lock:${date}`)));
+  const chars = Array.from(mac.slice(0, 8), (b) => ALPHABET[b % ALPHABET.length]).join("");
+  return `${chars.slice(0, 4)}-${chars.slice(4)}`;
+}
+
+/** What the cookie holds: a hash of the password, so the password itself never sits in the browser.
+ *  Case, spaces and the dash don't matter when typing it. */
 export async function lockKey(password: string): Promise<string> {
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`nadlanistim-site-lock:${password}`));
+  const typed = password.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`nadlanistim-site-lock:${typed}`));
   return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
@@ -81,7 +105,7 @@ button:focus-visible { outline: 2px solid #F5F7FB; outline-offset: 3px; }
   <div class="lock__card" role="dialog" aria-modal="true" aria-labelledby="lock-title">
     <img class="lock__logo" src="/v6-assets/logo-360.png" width="360" height="114" alt="הנדלניסטים">
     <h1 id="lock-title">האתר עוד סגור</h1>
-    <p class="lock__note">הכניסה כרגע בסיסמה בלבד.</p>
+    <p class="lock__note">הכניסה כרגע בסיסמה בלבד. הסיסמה מתחלפת כל לילה בחצות.</p>
     <form method="post" action="/api/site-unlock">
       <input type="hidden" name="next" value="${attr(next)}">
       <label for="lock-password">סיסמה</label>
