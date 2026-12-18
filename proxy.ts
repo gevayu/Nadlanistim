@@ -24,8 +24,9 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Open: the screen's own fonts, logo and icon, the unlock form, robots.txt, and WordPress's save hook.
+  // logo.png too: every WordPress email (nadlanistim-forms.php) and the wp-login screen load it from here.
   // Pictures through /_next/image stay locked too: the screen doesn't use any.
   matcher: [
-    "/((?!_next/static|fonts/|v6-assets/logo-360\\.png|favicon\\.ico|robots\\.txt|api/site-unlock|api/revalidate).*)",
+    "/((?!_next/static|fonts/|v6-assets/logo\\.png|v6-assets/logo-360\\.png|favicon\\.ico|robots\\.txt|api/site-unlock|api/revalidate).*)",
   ],
 };
