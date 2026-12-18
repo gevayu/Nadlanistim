@@ -4,7 +4,8 @@
  * Description: Mails the Next.js site's password of the day (the pre-launch lock) right after midnight Israel time.
  *
  * Lives in wp-content/mu-plugins on nadlanistim-cms.bold-move.co.il. Source of truth: wordpress/ in the site repo.
- * Needs NADLANISTIM_SITE_LOCK_SECRET in wp-config, the same value as SITE_LOCK_SECRET on Vercel. Without it, does nothing.
+ * Needs two constants in wp-config: NADLANISTIM_SITE_LOCK_SECRET (the same value as SITE_LOCK_SECRET on Vercel) and
+ * NADLANISTIM_SITE_LOCK_MAIL_TO (who gets the mail; kept out of this public repo). Without both, does nothing.
  * nadlanistim_site_lock_password() must stay identical to dailyPassword() in lib/site-lock.ts:
  * for secret "test-secret" and date 2026-12-19 both give "7ste-r28m" (lib/site-lock.test.mjs).
  *
@@ -12,8 +13,6 @@
  * about 5 minutes of midnight. One mail a day: an option named after the date is the lock (add_option fails
  * if another run already took it). A failed send releases it, so the next run tries again.
  */
-
-const NADLANISTIM_SITE_LOCK_MAIL_TO = 'yuval+adam@yuvalgeva.com';
 
 function nadlanistim_site_lock_password( $secret, $date ) {
 	$alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
@@ -48,7 +47,7 @@ add_action(
 add_action( 'nadlanistim_site_lock_mail', 'nadlanistim_site_lock_mail_send' );
 
 function nadlanistim_site_lock_mail_send() {
-	if ( ! defined( 'NADLANISTIM_SITE_LOCK_SECRET' ) || ! NADLANISTIM_SITE_LOCK_SECRET ) {
+	if ( ! defined( 'NADLANISTIM_SITE_LOCK_SECRET' ) || ! defined( 'NADLANISTIM_SITE_LOCK_MAIL_TO' ) ) {
 		return;
 	}
 	$now  = new DateTime( 'now', new DateTimeZone( 'Asia/Jerusalem' ) );
